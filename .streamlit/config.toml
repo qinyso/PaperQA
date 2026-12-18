@@ -1,2 +1,16 @@
 [server]
 enableStaticServing = true
+# 界面改进⑤：与 app.py 中 MAX_TOTAL_MB=200 的上传上限保持一致
+maxUploadSize = 200
+
+[browser]
+# 关闭匿名使用数据上报
+gatherUsageStats = false
+
+[theme]
+# 界面改进⑤：统一主题配色，对比问答双栏与导出面板层次更清晰
+primaryColor = "#4C6EF5"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F3F9"
+textColor = "#1F2430"
+font = "sans serif"
