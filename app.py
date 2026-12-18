@@ -64,6 +64,36 @@ def _persist() -> None:
         )
 
 
+def _render_citation_cards(hits: list[dict], answer: str, key_prefix: str, expanded: bool = False) -> None:
+    """增强版引用卡片：显示来源文件与页码、正文引用核验状态、定位原文页、一键复制引用文本。"""
+    report = Pipeline.parse_and_verify_citations(answer, hits)
+    cards = Pipeline.build_citation_cards(hits, answer)
+    total, valid = report.get("total", 0), report.get("valid_count", 0)
+    summary = f"（正文标注 {total} 条，有效核验 {valid}/{total} 条）" if total else ""
+    with st.expander(f"📎 引用来源{summary} · 点击 📍 定位原文", expanded=expanded):
+        for si, card in enumerate(cards):
+            badge = "✅ 正文已引用" if card["cited"] else "📎 备选证据"
+            file_info = f" · 文件 `{card['filename']}`" if card.get("filename") else ""
+            cc1, cc2 = st.columns([5, 1])
+            cc1.markdown(
+                f"{badge} **[《{card['title'] or '当前论文'}》 第{card['page']}页 / 片段{card['chunk_id']}]**{file_info}"
+            )
+            cc1.caption(card["snippet"])
+            if cc2.button("📍 定位", key=f"{key_prefix}::loc::{si}", help="在右侧定位到原文页码"):
+                st.session_state.preview = {
+                    "paper_id": card["paper_id"],
+                    "page": card["page"],
+                    "title": card["title"],
+                }
+                st.rerun()
+            if st.toggle("📋 复制引用 / 查看完整片段", key=f"{key_prefix}::copy::{si}", value=False):
+                st.caption("点击右上角图标即可一键复制标准引用文本：")
+                st.code(card["copy_text"], language=None)
+                if len(card["text"]) > 260:
+                    st.caption("完整原文片段：")
+                    st.text(card["text"])
+
+
 # ---------------- 侧边栏：论文库管理 ----------------
 with st.sidebar:
     st.title("📚 PaperQA")
@@ -225,14 +255,7 @@ with chat_col:
                 st.caption("🧭 已按分析模式作答（允许有据推断）" if msg["intent"] == "analytical" else "📎 提取模式 · 严格摘抄")
             st.markdown(msg["content"])
             if msg.get("sources"):
-                with st.expander("📎 引用来源（点击 📍 在右侧预览原文）"):
-                    for si, c in enumerate(msg["sources"]):
-                        cc1, cc2 = st.columns([5, 1])
-                        cc1.markdown(f"**[《{c['title']}》 第{c['page']}页 / 片段{c['chunk_id']}]**")
-                        cc1.text(c["text"][:300])
-                        if cc2.button("📍", key=f"loc::{mi}::{si}", help="定位到原文"):
-                            st.session_state.preview = {"paper_id": c["paper_id"], "page": c["page"], "title": c["title"]}
-                            st.rerun()
+                _render_citation_cards(msg["sources"], msg.get("content", ""), key_prefix=f"hist::{mi}", expanded=False)
 
     # 空状态欢迎 + 示例问题
     if not st.session_state.messages:
@@ -335,14 +358,7 @@ if prompt:
             st.error(f"调用失败：{type(e).__name__}: {str(e)[:300]}")
         if full:
             answer_ph.markdown(full)  # 引用预览通过下方 📍 按钮页内唤起，避免新标签跳转
-            with st.expander("📎 引用来源（点击 📍 在右侧预览原文）", expanded=True):
-                for si, c in enumerate(hits):
-                    cc1, cc2 = st.columns([5, 1])
-                    cc1.markdown(f"**[《{c['title']}》 第{c['page']}页 / 片段{c['chunk_id']}]**")
-                    cc1.text(c["text"][:300])
-                    if cc2.button("📍", key=f"locnew::{si}", help="定位到原文"):
-                        st.session_state.preview = {"paper_id": c["paper_id"], "page": c["page"], "title": c["title"]}
-                        st.rerun()
+            _render_citation_cards(hits, full, key_prefix="new", expanded=True)
             st.session_state.messages.append(
                 {
                     "role": "assistant", "content": full, "sources": hits,
